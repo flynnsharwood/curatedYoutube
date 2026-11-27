@@ -13,6 +13,8 @@
     <%- include("partials/nav") %>
 </header>
 
+<% if (message) { %><p class="notice"><%= message %></p><% } %>
+
 <div class="inline">
     <form method="post" action="/playlists/<%= playlist.id %>/rename" class="inline">
         <input name="name" value="<%= playlist.name %>" required maxlength="100">
@@ -24,8 +26,40 @@
     </form>
 </div>
 
+<form method="post" action="/playlists/<%= playlist.id %>/exclude" class="exclude-toggle">
+    <label>
+        <input type="checkbox" name="exclude" onchange="this.form.submit()"
+               <%= playlist.exclude_from_recommendations ? "checked" : "" %>>
+        Hide this playlist's videos from recommendations
+    </label>
+    <noscript><button type="submit">Save</button></noscript>
+    <% if (playlist.exclude_from_recommendations) { %>
+        <span class="meta">They're still playable from here and from the library.</span>
+    <% } %>
+</form>
+
+<details class="panel add-videos" <%= videos.length === 0 ? "open" : "" %>>
+    <summary>Add videos</summary>
+
+    <div class="add-grid">
+        <form method="post" action="/playlists/<%= playlist.id %>/add">
+            <h3>Paste links</h3>
+            <textarea name="links" rows="5" required
+                      placeholder="One per line — YouTube URLs or OneTab lines (https://… | Title)"></textarea>
+            <button type="submit">Add to playlist</button>
+            <p class="meta">New videos are added to your library too.</p>
+        </form>
+
+        <div>
+            <h3>From your library</h3>
+            <input type="search" id="lib-search" placeholder="Search by title…" autocomplete="off">
+            <ul id="lib-results" class="search-results"></ul>
+        </div>
+    </div>
+</details>
+
 <% if (videos.length === 0) { %>
-    <p class="empty">No videos yet. Open a video and tick this playlist under “Save to playlist”.</p>
+    <p class="empty">No videos yet.</p>
 <% } %>
 
 <main class="grid" data-pid="<%= playlist.id %>">
@@ -40,16 +74,6 @@
 <% }) %>
 </main>
 
-<script>
-document.querySelector(".grid").addEventListener("click", async e => {
-    const btn = e.target.closest(".remove");
-    if (!btn) return;
-    const grid = e.currentTarget;
-    const card = btn.closest(".card");
-    const res = await fetch(`/api/playlists/${grid.dataset.pid}/videos/${encodeURIComponent(card.dataset.id)}`, { method: "DELETE" });
-    if (res.ok) card.remove();
-    else alert("Could not remove from playlist.");
-});
-</script>
+<script src="/js/playlist.js"></script>
 </body>
 </html>

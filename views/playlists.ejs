@@ -33,7 +33,10 @@
             <% } %>
             <span class="title"><%= p.name %></span>
         </a>
-        <span class="meta"><%= p.count %> video<%= p.count === 1 ? "" : "s" %></span>
+        <span class="meta">
+            <%= p.count %> video<%= p.count === 1 ? "" : "s" %>
+            <% if (p.exclude_from_recommendations) { %> · <span class="badge">hidden from recommendations</span><% } %>
+        </span>
     </div>
 <% }) %>
 </main>

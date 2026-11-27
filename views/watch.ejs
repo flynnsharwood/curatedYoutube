@@ -22,10 +22,15 @@
     </iframe>
 </div>
 
-<h2><%= video.title %></h2>
-<% if (video.deleted_at) { %>
-    <p class="notice">This video is in Trash. <a href="/admin#trash">Restore it from the Library</a>.</p>
-<% } %>
+<div class="title-row">
+    <h2><%= video.title %></h2>
+    <button type="button" id="remove-video" class="danger" <%= video.deleted_at ? "hidden" : "" %>>Remove</button>
+</div>
+<p id="removed-notice" class="notice removed-notice" <%= video.deleted_at ? "" : "hidden" %>>
+    <span>This video is in Trash and won't be recommended.</span>
+    <button type="button" id="restore-video">Undo</button>
+    <a href="/">Back to recommendations</a>
+</p>
 
 <div class="controls">
     <section class="panel">
@@ -41,6 +46,12 @@
         <p class="meta" id="weight-status">
             Watched <%= video.watch_count %>×. 0 hides it from recommendations.
         </p>
+        <% const hiding = playlists.filter(p => p.has_video && p.exclude_from_recommendations); %>
+        <% if (hiding.length) { %>
+            <p class="meta">Not recommended: it's in
+                <% hiding.forEach((p, i) => { %><a href="/playlists/<%= p.id %>"><%= p.name %></a><%= i < hiding.length - 1 ? ", " : "" %><% }) %>,
+                which <%= hiding.length === 1 ? "is" : "are" %> hidden from recommendations.</p>
+        <% } %>
     </section>
 
     <section class="panel">
@@ -51,6 +62,7 @@
                     <label>
                         <input type="checkbox" data-pid="<%= p.id %>" <%= p.has_video ? "checked" : "" %>>
                         <%= p.name %>
+                        <% if (p.exclude_from_recommendations) { %><span class="badge">hidden</span><% } %>
                     </label>
                 </li>
             <% }) %>

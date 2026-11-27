@@ -82,3 +82,33 @@ document.getElementById("new-playlist").addEventListener("submit", async e => {
         alert("Could not create playlist: " + err.message);
     }
 });
+
+// ---- Remove from library (soft delete → Trash), with undo ----
+
+const removeBtn = document.getElementById("remove-video");
+const removedNotice = document.getElementById("removed-notice");
+const restoreBtn = document.getElementById("restore-video");
+
+function showRemoved(removed) {
+    removeBtn.hidden = removed;
+    removedNotice.hidden = !removed;
+}
+
+removeBtn.addEventListener("click", async () => {
+    try {
+        await api("POST", `/api/videos/${id}/remove`);
+        showRemoved(true);
+        restoreBtn.focus();
+    } catch (err) {
+        alert("Could not remove video: " + err.message);
+    }
+});
+
+restoreBtn.addEventListener("click", async () => {
+    try {
+        await api("POST", `/api/videos/${id}/restore`);
+        showRemoved(false);
+    } catch (err) {
+        alert("Could not restore video: " + err.message);
+    }
+});

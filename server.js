@@ -12,6 +12,7 @@ app.set("view engine", "ejs");
 
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));
 app.use(express.json());
+app.use((req, res, next) => { req.body ??= {}; next(); }); // Express 5 leaves body undefined when empty
 app.use(express.static("public"));
 
 // Wraps async handlers so rejected promises reach the error handler.
@@ -24,7 +25,12 @@ const VIDEO_WITH_HISTORY = `
 `;
 
 app.get("/", wrap(async (req, res) => {
-    const { rows } = await pool.query(`${VIDEO_WITH_HISTORY} WHERE v.enabled = true AND v.deleted_at IS NULL`);
+    const { rows } = await pool.query(`${VIDEO_WITH_HISTORY} WHERE v.enabled = true AND v.deleted_at IS NULL
+        AND NOT EXISTS (
+            SELECT 1 FROM playlist_videos pv
+            JOIN playlists p ON p.id = pv.playlist_id
+            WHERE pv.youtube_id = v.youtube_id AND p.exclude_from_recommendations
+        )`);
     res.render("index", { videos: recommend(rows), total: rows.length });
 }));
 
@@ -46,7 +52,7 @@ app.get("/watch/:id", wrap(async (req, res) => {
     );
 
     const { rows: playlists } = await pool.query(
-        `SELECT p.id, p.name,
+        `SELECT p.id, p.name, p.exclude_from_recommendations,
                 EXISTS (SELECT 1 FROM playlist_videos pv
                         WHERE pv.playlist_id = p.id AND pv.youtube_id = $1) AS has_video
          FROM playlists p
@@ -121,6 +127,24 @@ app.post("/api/playlists", wrap(async (req, res) => {
     res.json(playlist);
 }));
 
+// Library search for the playlist page's "add from library" box.
+app.get("/api/videos/search", wrap(async (req, res) => {
+    const q = String(req.query.q || "").trim();
+    if (!q) return res.json([]);
+    const { rows } = await pool.query(
+        `SELECT v.youtube_id, v.title,
+                EXISTS (SELECT 1 FROM playlist_videos pv
+                        WHERE pv.playlist_id = $2 AND pv.youtube_id = v.youtube_id) AS in_playlist
+         FROM videos v
+         WHERE v.deleted_at IS NULL
+           AND (v.title ILIKE '%' || $1 || '%' OR v.youtube_id = $1)
+         ORDER BY v.title
+         LIMIT 20`,
+        [q.replace(/[\\%_]/g, "\\$&"), Number(req.query.playlist) || 0]
+    );
+    res.json(rows);
+}));
+
 app.put("/api/playlists/:pid/videos/:id", wrap(async (req, res) => {
     await pool.query(
         `INSERT INTO playlist_videos (playlist_id, youtube_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
@@ -141,7 +165,7 @@ app.delete("/api/playlists/:pid/videos/:id", wrap(async (req, res) => {
 
 app.get("/playlists", wrap(async (req, res) => {
     const { rows } = await pool.query(
-        `SELECT p.id, p.name,
+        `SELECT p.id, p.name, p.exclude_from_recommendations,
                 COUNT(v.youtube_id)::int AS count,
                 (ARRAY_AGG(v.youtube_id ORDER BY pv.added_at DESC)
                     FILTER (WHERE v.youtube_id IS NOT NULL))[1] AS cover
@@ -170,7 +194,43 @@ app.get("/playlists/:pid", wrap(async (req, res) => {
          ORDER BY pv.added_at`,
         [playlist.id]
     );
-    res.render("playlist", { playlist, videos });
+    res.render("playlist", { playlist, videos, message: req.query.msg || null });
+}));
+
+// Paste one or more links (OneTab "url | title" lines or bare URLs).
+// New videos are added to the library; videos in Trash are restored.
+app.post("/playlists/:pid/add", wrap(async (req, res) => {
+    const pid = req.params.pid;
+    const { rows: [playlist] } = await pool.query(`SELECT id FROM playlists WHERE id = $1`, [pid]);
+    if (!playlist) return res.status(404).send("Playlist not found.");
+
+    const { videos, skipped } = parseOneTab(req.body.links || "");
+    const { added: newToLibrary } = await importVideos(videos);
+    const ids = videos.map(v => v.youtube_id);
+
+    const { rowCount: restored } = await pool.query(
+        `UPDATE videos SET deleted_at = NULL WHERE youtube_id = ANY($1) AND deleted_at IS NOT NULL`, [ids]);
+    const { rowCount: addedToPlaylist } = await pool.query(
+        `INSERT INTO playlist_videos (playlist_id, youtube_id)
+         SELECT $1, UNNEST($2::text[])
+         ON CONFLICT DO NOTHING`,
+        [pid, ids]
+    );
+
+    const parts = [`Added ${addedToPlaylist} to this playlist`];
+    if (ids.length > addedToPlaylist) parts.push(`${ids.length - addedToPlaylist} already here`);
+    if (newToLibrary) parts.push(`${newToLibrary} new to your library`);
+    if (restored) parts.push(`${restored} restored from Trash`);
+    if (skipped.length) parts.push(`${skipped.length} non-YouTube line(s) skipped`);
+    res.redirect(`/playlists/${pid}?msg=${encodeURIComponent(parts.join(", ") + ".")}`);
+}));
+
+app.post("/playlists/:pid/exclude", wrap(async (req, res) => {
+    await pool.query(
+        `UPDATE playlists SET exclude_from_recommendations = $2 WHERE id = $1`,
+        [req.params.pid, req.body.exclude === "on"]
+    );
+    res.redirect(`/playlists/${req.params.pid}`);
 }));
 
 app.post("/playlists/:pid/rename", wrap(async (req, res) => {

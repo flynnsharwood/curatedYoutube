@@ -37,3 +37,6 @@ CREATE TABLE IF NOT EXISTS playlist_videos (
 
     PRIMARY KEY (playlist_id, youtube_id)
 );
+
+-- Videos in an excluded playlist never appear on the recommendations page.
+ALTER TABLE playlists ADD COLUMN IF NOT EXISTS exclude_from_recommendations BOOLEAN NOT NULL DEFAULT FALSE;
