@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Library</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+    <h1>Library</h1>
+    <%- include("partials/nav") %>
+</header>
+
+<% if (message) { %><p class="notice"><%= message %></p><% } %>
+
+<section>
+    <h2>Import from OneTab</h2>
+    <form method="post" action="/admin/import">
+        <textarea name="links" rows="8" placeholder="https://www.youtube.com/watch?v=... | Title"></textarea>
+        <button type="submit">Import</button>
+    </form>
+</section>
+
+<section>
+    <h2>Add one</h2>
+    <form method="post" action="/admin/add" class="inline">
+        <input name="url" placeholder="YouTube URL" required>
+        <input name="title" placeholder="Title (optional)">
+        <button type="submit">Add</button>
+    </form>
+</section>
+
+<section>
+    <h2><%= videos.length %> videos</h2>
+    <table>
+        <thead>
+            <tr><th></th><th>Title</th><th>On</th><th>Weight</th><th>Watched</th><th></th></tr>
+        </thead>
+        <tbody>
+        <% videos.forEach(v => { %>
+            <tr class="<%= v.enabled ? '' : 'disabled' %>">
+                <td><img src="https://i.ytimg.com/vi/<%= v.youtube_id %>/default.jpg" alt="" loading="lazy"></td>
+                <td colspan="3">
+                    <form method="post" action="/admin/<%= v.youtube_id %>/update" class="row-form">
+                        <input name="title" value="<%= v.title %>">
+                        <input type="checkbox" name="enabled" <%= v.enabled ? 'checked' : '' %>>
+                        <input name="weight" type="number" step="0.1" min="0" value="<%= v.recommendation_weight %>">
+                        <button type="submit">Save</button>
+                    </form>
+                </td>
+                <td><%= v.watch_count %>× <% if (v.last_watched) { %><small><%= new Date(v.last_watched).toLocaleDateString() %></small><% } %></td>
+                <td>
+                    <form method="post" action="/admin/<%= v.youtube_id %>/delete" onsubmit="return confirm('Delete this video?')">
+                        <button type="submit" class="danger">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        <% }) %>
+        </tbody>
+    </table>
+</section>
+
+<section id="trash">
+    <h2>Trash (<%= trash.length %>)</h2>
+    <% if (trash.length === 0) { %>
+        <p class="meta">Videos you remove from the recommendations page end up here.</p>
+    <% } else { %>
+        <form method="post" action="/admin/trash/empty"
+              onsubmit="return confirm('Permanently delete <%= trash.length %> video(s), including their watch history and playlist entries?')">
+            <button type="submit" class="danger">Empty trash</button>
+        </form>
+        <table>
+            <tbody>
+            <% trash.forEach(v => { %>
+                <tr>
+                    <td><img src="https://i.ytimg.com/vi/<%= v.youtube_id %>/default.jpg" alt="" loading="lazy"></td>
+                    <td><a href="/watch/<%= v.youtube_id %>"><%= v.title %></a><br><small>removed <%= new Date(v.deleted_at).toLocaleString() %></small></td>
+                    <td>
+                        <form method="post" action="/admin/<%= v.youtube_id %>/restore">
+                            <button type="submit">Restore</button>
+                        </form>
+                    </td>
+                    <td>
+                        <form method="post" action="/admin/<%= v.youtube_id %>/delete" onsubmit="return confirm('Permanently delete this video?')">
+                            <button type="submit" class="danger">Delete forever</button>
+                        </form>
+                    </td>
+                </tr>
+            <% }) %>
+            </tbody>
+        </table>
+    <% } %>
+</section>
+
+</body>
+</html>

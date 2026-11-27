@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Curated YouTube</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+    <h1>Recommendations</h1>
+    <%- include("partials/nav") %>
+</header>
+
+<% if (videos.length === 0) { %>
+    <p class="empty">
+        <% if (total === 0) { %>
+            Your library is empty. <a href="/admin">Import some videos</a>.
+        <% } else { %>
+            Everything has been watched recently. Check back later, or raise some weights in the <a href="/admin">library</a>.
+        <% } %>
+    </p>
+<% } %>
+
+<main class="grid">
+<% videos.forEach(video => { %>
+    <div class="card" data-id="<%= video.youtube_id %>">
+        <a href="/watch/<%= video.youtube_id %>">
+            <img src="https://i.ytimg.com/vi/<%= video.youtube_id %>/mqdefault.jpg" alt="" loading="lazy">
+            <span class="title"><%= video.title %></span>
+        </a>
+        <% if (video.watch_count > 0) { %>
+            <span class="meta">watched <%= video.watch_count %>×</span>
+        <% } %>
+        <button type="button" class="remove" title="Remove from library" aria-label="Remove <%= video.title %>">✕</button>
+        <div class="removed-overlay" hidden>
+            <span>Removed</span>
+            <button type="button" class="undo">Undo</button>
+        </div>
+    </div>
+<% }) %>
+</main>
+
+<script src="/js/home.js"></script>
+</body>
+</html>

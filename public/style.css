@@ -1,0 +1,155 @@
+:root {
+    --bg: #0f0f10;
+    --surface: #1b1b1e;
+    --text: #e8e8ea;
+    --muted: #9a9aa2;
+    --accent: #6fa8ff;
+    --danger: #ff6b6b;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0 auto;
+    max-width: 1200px;
+    padding: 16px;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.4 system-ui, sans-serif;
+}
+
+a { color: var(--accent); text-decoration: none; }
+
+header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+header h1 { margin: 0; font-size: 1.4rem; }
+nav { display: flex; gap: 16px; }
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 16px;
+}
+.card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: var(--text);
+}
+.card img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 8px;
+    background: var(--surface);
+}
+.card:hover .title { color: var(--accent); }
+.meta, small { color: var(--muted); font-size: 0.85em; }
+.empty { color: var(--muted); }
+
+.player {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+}
+.player iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    border-radius: 8px;
+}
+
+section { margin-bottom: 32px; }
+.notice { background: var(--surface); padding: 8px 12px; border-radius: 6px; }
+
+textarea, input, button {
+    font: inherit;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 6px 8px;
+}
+textarea { width: 100%; display: block; margin-bottom: 8px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+.inline { display: flex; flex-wrap: wrap; gap: 8px; }
+.inline input { flex: 1 1 200px; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2a2e; vertical-align: middle; }
+td img { width: 80px; border-radius: 4px; display: block; }
+tr.disabled { opacity: 0.5; }
+.row-form { display: flex; gap: 8px; align-items: center; }
+.row-form input[name="title"] { flex: 1; min-width: 120px; }
+.row-form input[name="weight"] { width: 70px; }
+
+/* ---- Cards with remove button ---- */
+.card { position: relative; }
+.card > a { display: flex; flex-direction: column; gap: 6px; color: var(--text); }
+.card .remove {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.7);
+    border-color: transparent;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.card:hover .remove, .card .remove:focus-visible { opacity: 1; }
+.card .remove:hover { color: var(--danger); border-color: var(--danger); }
+@media (hover: none) { .card .remove { opacity: 1; } }
+.placeholder { aspect-ratio: 16 / 9; border-radius: 8px; background: var(--surface); }
+
+/* ---- Removed card: Undo over the thumbnail ---- */
+.removed-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.75);
+    color: var(--muted);
+}
+.removed-overlay[hidden] { display: none; }
+.removed-overlay .undo { color: var(--accent); font-weight: 600; padding: 6px 16px; }
+.card.removed > a { pointer-events: none; }
+.card.removed .title, .card.removed .meta { opacity: 0.4; }
+
+/* ---- Video page controls ---- */
+.controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+}
+.panel { background: var(--surface); border-radius: 8px; padding: 12px 16px; margin: 0; }
+.panel h3 { margin: 0 0 10px; font-size: 1rem; }
+.vote { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vote label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.vote input { width: 80px; background: var(--bg); }
+.playlist-checks { list-style: none; margin: 0 0 10px; padding: 0; max-height: 200px; overflow-y: auto; }
+.playlist-checks li { padding: 3px 0; }
+.playlist-checks label { cursor: pointer; }
+.panel .inline input { background: var(--bg); }
+.inline + .grid, form.inline { margin-bottom: 16px; }
+header nav a { white-space: nowrap; }
+@media (max-width: 600px) { header { flex-wrap: wrap; } }

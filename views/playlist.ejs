@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= playlist.name %></title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+    <h1><%= playlist.name %></h1>
+    <%- include("partials/nav") %>
+</header>
+
+<div class="inline">
+    <form method="post" action="/playlists/<%= playlist.id %>/rename" class="inline">
+        <input name="name" value="<%= playlist.name %>" required maxlength="100">
+        <button type="submit">Rename</button>
+    </form>
+    <form method="post" action="/playlists/<%= playlist.id %>/delete"
+          onsubmit="return confirm('Delete this playlist? The videos stay in your library.')">
+        <button type="submit" class="danger">Delete playlist</button>
+    </form>
+</div>
+
+<% if (videos.length === 0) { %>
+    <p class="empty">No videos yet. Open a video and tick this playlist under “Save to playlist”.</p>
+<% } %>
+
+<main class="grid" data-pid="<%= playlist.id %>">
+<% videos.forEach(video => { %>
+    <div class="card" data-id="<%= video.youtube_id %>">
+        <a href="/watch/<%= video.youtube_id %>">
+            <img src="https://i.ytimg.com/vi/<%= video.youtube_id %>/mqdefault.jpg" alt="" loading="lazy">
+            <span class="title"><%= video.title %></span>
+        </a>
+        <button type="button" class="remove" title="Remove from this playlist" aria-label="Remove <%= video.title %> from playlist">✕</button>
+    </div>
+<% }) %>
+</main>
+
+<script>
+document.querySelector(".grid").addEventListener("click", async e => {
+    const btn = e.target.closest(".remove");
+    if (!btn) return;
+    const grid = e.currentTarget;
+    const card = btn.closest(".card");
+    const res = await fetch(`/api/playlists/${grid.dataset.pid}/videos/${encodeURIComponent(card.dataset.id)}`, { method: "DELETE" });
+    if (res.ok) card.remove();
+    else alert("Could not remove from playlist.");
+});
+</script>
+</body>
+</html>

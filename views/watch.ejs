@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= video.title %></title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body data-id="<%= video.youtube_id %>">
+
+<header>
+    <a href="/">← Back</a>
+    <%- include("partials/nav") %>
+</header>
+
+<div class="player">
+    <iframe
+        src="https://www.youtube-nocookie.com/embed/<%= video.youtube_id %>?rel=0&modestbranding=1"
+        title="<%= video.title %>"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowfullscreen>
+    </iframe>
+</div>
+
+<h2><%= video.title %></h2>
+<% if (video.deleted_at) { %>
+    <p class="notice">This video is in Trash. <a href="/admin#trash">Restore it from the Library</a>.</p>
+<% } %>
+
+<div class="controls">
+    <section class="panel">
+        <h3>Recommend this</h3>
+        <div class="vote">
+            <button type="button" id="vote-down" title="Show less often (÷1.25)">👎 Less</button>
+            <label>
+                Multiplier
+                <input type="number" id="weight" step="0.05" min="0" value="<%= video.recommendation_weight %>">
+            </label>
+            <button type="button" id="vote-up" title="Show more often (×1.25)">👍 More</button>
+        </div>
+        <p class="meta" id="weight-status">
+            Watched <%= video.watch_count %>×. 0 hides it from recommendations.
+        </p>
+    </section>
+
+    <section class="panel">
+        <h3>Save to playlist</h3>
+        <ul id="playlists" class="playlist-checks">
+            <% playlists.forEach(p => { %>
+                <li>
+                    <label>
+                        <input type="checkbox" data-pid="<%= p.id %>" <%= p.has_video ? "checked" : "" %>>
+                        <%= p.name %>
+                    </label>
+                </li>
+            <% }) %>
+        </ul>
+        <form id="new-playlist" class="inline">
+            <input name="name" placeholder="New playlist" required maxlength="100">
+            <button type="submit">Create &amp; save</button>
+        </form>
+    </section>
+</div>
+
+<script src="/js/watch.js"></script>
+</body>
+</html>

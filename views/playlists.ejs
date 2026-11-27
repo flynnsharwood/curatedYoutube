@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Playlists</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+    <h1>Playlists</h1>
+    <%- include("partials/nav") %>
+</header>
+
+<form method="post" action="/playlists" class="inline">
+    <input name="name" placeholder="New playlist name" required maxlength="100">
+    <button type="submit">Create</button>
+</form>
+
+<% if (playlists.length === 0) { %>
+    <p class="empty">No playlists yet. Create one here, or save a video to one from its page.</p>
+<% } %>
+
+<main class="grid">
+<% playlists.forEach(p => { %>
+    <div class="card">
+        <a href="/playlists/<%= p.id %>">
+            <% if (p.cover) { %>
+                <img src="https://i.ytimg.com/vi/<%= p.cover %>/mqdefault.jpg" alt="" loading="lazy">
+            <% } else { %>
+                <div class="placeholder"></div>
+            <% } %>
+            <span class="title"><%= p.name %></span>
+        </a>
+        <span class="meta"><%= p.count %> video<%= p.count === 1 ? "" : "s" %></span>
+    </div>
+<% }) %>
+</main>
+
+</body>
+</html>
