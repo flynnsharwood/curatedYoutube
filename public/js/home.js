@@ -52,6 +52,15 @@ grid?.addEventListener("click", e => {
     else if (e.target.closest(".undo")) undo(card);
 });
 
+// "/" jumps to the search box.
+const searchBox = document.getElementById("explore-search");
+document.addEventListener("keydown", e => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("input, textarea, select")) return;
+    e.preventDefault();
+    searchBox.focus();
+    searchBox.select();
+});
+
 // Ctrl/Cmd+Z undoes the most recent removal.
 document.addEventListener("keydown", e => {
     if ((e.ctrlKey || e.metaKey) && e.key === "z" && undoStack.length) {

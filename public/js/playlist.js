@@ -29,6 +29,8 @@ function makeCard(video) {
             el("img", { src: `https://i.ytimg.com/vi/${encodeURIComponent(video.youtube_id)}/mqdefault.jpg`, alt: "" }),
             el("span", { className: "title" }, video.title)
         ),
+        ...(video.channel_name ? [el("span", { className: "meta card-meta" },
+            el("a", { className: "channel", href: `/?channel=${encodeURIComponent(video.channel_name)}` }, video.channel_name))] : []),
         el("button", {
             type: "button",
             className: "remove",
@@ -192,7 +194,9 @@ function renderResults(data, q) {
         const li = el("li", {},
             pick,
             el("img", { src: `https://i.ytimg.com/vi/${encodeURIComponent(v.youtube_id)}/default.jpg`, alt: "", loading: "lazy" }),
-            el("span", { className: "result-title", title: v.title }, v.title),
+            el("span", { className: "result-text" },
+                el("span", { className: "result-title", title: v.title }, v.title),
+                ...(v.channel_name ? [el("span", { className: "result-channel" }, v.channel_name)] : [])),
             el("button", { type: "button", className: "add" }, "Add"),
             el("button", { type: "button", className: "undo-one link-button", hidden: true }, "Added · Undo")
         );

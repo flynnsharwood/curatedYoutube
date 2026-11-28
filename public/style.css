@@ -90,7 +90,21 @@ th, td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2a2e; verti
 td img { width: 80px; border-radius: 4px; display: block; }
 tr.disabled { opacity: 0.5; }
 .row-form { display: flex; gap: 8px; align-items: center; }
-.row-form input[name="title"] { flex: 1; min-width: 120px; }
+.row-form .row-title { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 2px; }
+.row-form input[name="title"] { width: 100%; }
+
+/* Explore search */
+.search-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+.search-bar input { flex: 1; min-width: 0; }
+.search-summary { margin: -6px 0 16px; }
+
+/* Channel name and hashtags */
+.card-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.card-meta .channel { color: var(--muted); }
+.card-meta .channel:hover, .video-info a:hover { color: var(--accent); text-decoration: underline; }
+.video-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: -8px 0 16px; }
+.video-info .channel { color: var(--text); font-weight: 600; font-size: 1.05em; }
+.video-info .hashtag { color: var(--accent); }
 .row-form input[name="weight"] { width: 70px; }
 
 /* ---- Cards with remove button ---- */
@@ -181,8 +195,11 @@ header nav a { white-space: nowrap; }
 .search-results { list-style: none; margin: 8px 0 0; padding: 0; max-height: 320px; overflow-y: auto; }
 .search-results li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .search-results img { width: 64px; border-radius: 4px; flex-shrink: 0; }
-.search-results .result-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.search-results li.added .result-title, .search-results li.added img { opacity: 0.45; }
+.search-results .result-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.search-results .result-title,
+.search-results .result-channel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-results .result-channel { color: var(--muted); font-size: 0.82em; }
+.search-results li.added .result-text, .search-results li.added img { opacity: 0.45; }
 .search-results button[hidden] { display: none; }
 .search-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .search-toolbar[hidden], .search-status[hidden] { display: none; }
@@ -329,3 +346,29 @@ kbd {
     cursor: pointer;
 }
 .tag:hover { text-decoration: underline; }
+
+/* Tasks page */
+.task { margin-bottom: 24px; }
+.task-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.task-head h3 { margin: 0; }
+.task-buttons { margin-left: auto; display: flex; gap: 6px; }
+.task-buttons [hidden] { display: none; }
+.state-pill { padding: 1px 10px; border-radius: 999px; font-size: 0.85em; border: 1px solid #333; color: var(--muted); }
+.state-pill.ok { color: #7ee2a0; border-color: #2f6b45; }
+.state-pill.warn { color: #ffb050; border-color: #7a4a14; }
+.badge.ok { background: #183a26; color: #7ee2a0; }
+.badge:not(.ok):not(.warn) { background: #2a2a2e; color: var(--muted); }
+.progress { display: flex; height: 10px; margin: 12px 0 6px; border-radius: 5px; overflow: hidden; background: var(--bg); }
+.progress-done { background: var(--accent); transition: width 0.4s; }
+.progress-nodata { background: #555; transition: width 0.4s; }
+.task-current { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.task-current img { width: 96px; border-radius: 4px; }
+.task-current > div { display: flex; flex-direction: column; min-width: 0; }
+.task-columns { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; }
+@media (max-width: 900px) { .task-columns { grid-template-columns: 1fr; } }
+.task-table td { padding: 4px 6px; }
+.task-table td img { width: 64px; }
+.task-video { display: flex; align-items: center; gap: 10px; color: var(--text); }
+.task-video span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.task-video:hover span { color: var(--accent); }
+.nowrap { white-space: nowrap; }

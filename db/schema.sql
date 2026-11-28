@@ -57,3 +57,10 @@ CREATE TABLE IF NOT EXISTS removed_videos (
 INSERT INTO removed_videos (youtube_id, title, removed_at)
 SELECT youtube_id, title, deleted_at FROM videos WHERE deleted_at IS NOT NULL
 ON CONFLICT (youtube_id) DO NOTHING;
+
+-- Channel and hashtags, fetched from YouTube in the background (lib/metadata.js).
+-- metadata_fetched_at IS NULL means "not fetched yet".
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS channel_name TEXT;
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS channel_id TEXT;
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS hashtags TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS metadata_fetched_at TIMESTAMPTZ;

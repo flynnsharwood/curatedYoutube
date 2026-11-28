@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tasks</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+    <h1>Background tasks</h1>
+    <%- include("partials/nav") %>
+</header>
+
+<section class="panel task">
+    <div class="task-head">
+        <h3>Channel names &amp; hashtags</h3>
+        <span id="task-state" class="state-pill"></span>
+        <span class="task-buttons">
+            <button type="button" id="task-pause" hidden>Pause</button>
+            <button type="button" id="task-resume" hidden>Resume</button>
+        </span>
+    </div>
+    <p class="meta">
+        Reads each video's YouTube page to get its channel and hashtags, newest videos first,
+        one about every <span id="task-delay"></span> seconds. Opening a video fetches it straight away.
+    </p>
+
+    <div class="progress" role="progressbar" aria-labelledby="task-progress-text">
+        <div class="progress-done" id="progress-done"></div>
+        <div class="progress-nodata" id="progress-nodata"></div>
+    </div>
+    <p class="meta" id="task-progress-text"></p>
+
+    <p class="notice warning" id="task-problem" hidden></p>
+
+    <div id="task-current" class="task-current" hidden>
+        <img alt="">
+        <div>
+            <span class="meta">Fetching now</span>
+            <a class="current-title"></a>
+            <span class="meta current-detail"></span>
+        </div>
+    </div>
+</section>
+
+<div class="task-columns">
+    <section>
+        <h2>Recent activity</h2>
+        <p class="meta">Since the server started (<span id="started-at"></span>): <span id="task-stats"></span></p>
+        <table class="task-table">
+            <thead><tr><th>Time</th><th></th><th>Video</th><th>Result</th></tr></thead>
+            <tbody id="recent"></tbody>
+        </table>
+        <p class="meta" id="recent-empty" hidden>Nothing processed yet since the server started.</p>
+    </section>
+
+    <section>
+        <h2>Up next</h2>
+        <table class="task-table">
+            <tbody id="upcoming"></tbody>
+        </table>
+        <p class="meta" id="upcoming-empty" hidden>Nothing waiting. Every video has been processed.</p>
+        <p class="meta" id="upcoming-more" hidden></p>
+    </section>
+</div>
+
+<section>
+    <h2>No data from YouTube (<span id="nodata-count"></span>)</h2>
+    <p class="meta">Usually videos that were deleted or made private. Their channel stays unknown;
+        you can try again in case it was a temporary problem.</p>
+    <table class="task-table">
+        <tbody id="nodata"></tbody>
+    </table>
+</section>
+
+<script id="tasks-data" type="application/json"><%- JSON.stringify(status).replace(/</g, "\\u003c") %></script>
+<script src="/js/tasks.js"></script>
+</body>
+</html>

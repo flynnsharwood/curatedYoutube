@@ -26,6 +26,16 @@
     <h2><%= video.title %></h2>
     <button type="button" id="remove-video" class="danger" <%= video.deleted_at ? "hidden" : "" %>>Remove</button>
 </div>
+<% if (video.channel_name || video.hashtags.length) { %>
+    <p class="video-info meta">
+        <% if (video.channel_name) { %>
+            <a class="channel" href="/?channel=<%= encodeURIComponent(video.channel_name) %>" title="More from this channel in your library"><%= video.channel_name %></a>
+        <% } %>
+        <% video.hashtags.forEach(tag => { %>
+            <a class="hashtag" href="/?q=<%= encodeURIComponent("#" + tag) %>">#<%= tag %></a>
+        <% }) %>
+    </p>
+<% } %>
 <p id="removed-notice" class="notice removed-notice" <%= video.deleted_at ? "" : "hidden" %>>
     <span>This video is in Trash and won't be recommended.</span>
     <button type="button" id="restore-video">Undo</button>

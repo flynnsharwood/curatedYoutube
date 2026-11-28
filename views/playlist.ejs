@@ -59,7 +59,7 @@
 
         <div>
             <h3>From your library</h3>
-            <input type="search" id="lib-search" placeholder="Search by title…" autocomplete="off">
+            <input type="search" id="lib-search" placeholder="Search by title, channel or #hashtag…" autocomplete="off">
             <div id="lib-toolbar" class="search-toolbar" hidden>
                 <label><input type="checkbox" id="lib-select-all"> Select all</label>
                 <button type="button" id="lib-add-selected" disabled>Add selected</button>
@@ -83,6 +83,9 @@
             <img src="https://i.ytimg.com/vi/<%= video.youtube_id %>/mqdefault.jpg" alt="" loading="lazy">
             <span class="title"><%= video.title %></span>
         </a>
+        <% if (video.channel_name) { %>
+            <span class="meta card-meta"><a class="channel" href="/?channel=<%= encodeURIComponent(video.channel_name) %>"><%= video.channel_name %></a></span>
+        <% } %>
         <button type="button" class="remove" title="Remove from this playlist" aria-label="Remove <%= video.title %> from playlist">✕</button>
     </div>
 <% }) %>

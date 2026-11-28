@@ -141,6 +141,8 @@ function showVideo() {
     }
 
     titleEl.textContent = video.title;
+    $("sort-channel").textContent = video.channel_name || "";
+    $("sort-channel").hidden = !video.channel_name;
     openLink.href = `/watch/${encodeURIComponent(video.youtube_id)}`;
     loadPlayer(video);
     $("sort-prev").disabled = index === 0;

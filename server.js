@@ -4,6 +4,9 @@ const express = require("express");
 const { pool, initSchema, importVideos, removeVideo, restoreVideo, deleteVideosForever, blockedWarning } = require("./lib/db");
 const { parseOneTab, extractYoutubeId, cleanTitle } = require("./lib/onetab");
 const { recommend } = require("./lib/recommend");
+const {
+    startMetadataWorker, pauseMetadataWorker, resumeMetadataWorker, metadataStatus, fetchNow
+} = require("./lib/metadata");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -27,20 +30,67 @@ function redirectWith(res, url, msg, warn) {
 // Wraps async handlers so rejected promises reach the error handler.
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
 
+// ---- Search ----
+//
+// SQL condition matching videos (alias v) against a search box query. Every word must
+// match the title, the channel name or a hashtag; a word starting with "#" matches
+// that hashtag exactly. A bare video id matches that video. Pushes onto `params`.
+const escapeLike = s => s.replace(/[\\%_]/g, "\\$&");
+
+function videoMatch(q, params) {
+    const terms = q.split(/\s+/).filter(Boolean).slice(0, 10).map(term => {
+        if (term.startsWith("#") && term.length > 1) {
+            params.push(term.slice(1));
+            return `EXISTS (SELECT 1 FROM unnest(v.hashtags) h WHERE lower(h) = lower($${params.length}))`;
+        }
+        params.push(escapeLike(term));
+        const p = `'%' || $${params.length} || '%'`;
+        return `(v.title ILIKE ${p} OR v.channel_name ILIKE ${p}
+                 OR EXISTS (SELECT 1 FROM unnest(v.hashtags) h WHERE h ILIKE ${p}))`;
+    });
+    params.push(q);
+    return `((${terms.join(" AND ") || "FALSE"}) OR v.youtube_id = $${params.length})`;
+}
+
 const VIDEO_WITH_HISTORY = `
     SELECT v.*, COALESCE(h.watch_count, 0) AS watch_count, h.last_watched
     FROM videos v
     LEFT JOIN watch_history h USING (youtube_id)
 `;
 
+const CARD_COLUMNS = `
+    v.*, COALESCE(h.watch_count, 0) AS watch_count, h.last_watched,
+    COALESCE((
+        SELECT json_agg(json_build_object('id', p.id, 'name', p.name) ORDER BY p.name)
+        FROM playlist_videos pv JOIN playlists p ON p.id = pv.playlist_id
+        WHERE pv.youtube_id = v.youtube_id
+    ), '[]') AS playlists`;
+
+const EXPLORE_SEARCH_LIMIT = 200;
+
 app.get("/", wrap(async (req, res) => {
+    // Search covers the whole library, including videos hidden from recommendations.
+    // ?q= is the search box; ?channel= (from clicking a channel name) is an exact match.
+    const q = String(req.query.q || "").trim();
+    const channel = String(req.query.channel || "").trim();
+    if (q || channel) {
+        const params = [];
+        const where = channel ? (params.push(channel), `v.channel_name = $1`) : videoMatch(q, params);
+        params.push(EXPLORE_SEARCH_LIMIT + 1);
+        const { rows } = await pool.query(`
+            SELECT ${CARD_COLUMNS}
+            FROM videos v
+            LEFT JOIN watch_history h USING (youtube_id)
+            WHERE v.deleted_at IS NULL AND ${where}
+            ORDER BY v.added_at DESC, v.title
+            LIMIT $${params.length}`, params);
+        return res.render("index", {
+            q, channel, videos: rows.slice(0, EXPLORE_SEARCH_LIMIT), more: rows.length > EXPLORE_SEARCH_LIMIT, total: null
+        });
+    }
+
     const { rows } = await pool.query(`
-        SELECT v.*, COALESCE(h.watch_count, 0) AS watch_count, h.last_watched,
-               COALESCE((
-                   SELECT json_agg(json_build_object('id', p.id, 'name', p.name) ORDER BY p.name)
-                   FROM playlist_videos pv JOIN playlists p ON p.id = pv.playlist_id
-                   WHERE pv.youtube_id = v.youtube_id
-               ), '[]') AS playlists
+        SELECT ${CARD_COLUMNS}
         FROM videos v
         LEFT JOIN watch_history h USING (youtube_id)
         WHERE v.enabled = true AND v.deleted_at IS NULL
@@ -49,7 +99,7 @@ app.get("/", wrap(async (req, res) => {
             JOIN playlists p ON p.id = pv.playlist_id
             WHERE pv.youtube_id = v.youtube_id AND p.exclude_from_recommendations
         )`);
-    res.render("index", { videos: recommend(rows), total: rows.length });
+    res.render("index", { q: "", channel: "", videos: recommend(rows), more: false, total: rows.length });
 }));
 
 app.get("/watch/:id", wrap(async (req, res) => {
@@ -59,6 +109,15 @@ app.get("/watch/:id", wrap(async (req, res) => {
     );
     const video = rows[0];
     if (!video) return res.status(404).send("Video not in your library.");
+
+    // Not reached by the background fetch yet: get channel and hashtags now.
+    if (!video.metadata_fetched_at) {
+        const meta = await fetchNow(video.youtube_id);
+        if (meta) {
+            video.channel_name = meta.channel_name ?? video.channel_name;
+            video.hashtags = meta.hashtags ?? video.hashtags;
+        }
+    }
 
     await pool.query(
         `INSERT INTO watch_history (youtube_id, watch_count, last_watched)
@@ -138,6 +197,7 @@ app.post("/api/videos", wrap(async (req, res) => {
     const title = cleanTitle(String(req.body.title || "")) || id;
     const { added, blocked } = await importVideos([{ youtube_id: id, title }]);
     if (blocked.length) return res.status(409).json({ error: "You removed this video before.", status: "removed" });
+    if (added) startMetadataWorker();
     res.status(added ? 201 : 200).json({ ...(await videoStatus(id)), added: added > 0 });
 }));
 
@@ -186,22 +246,24 @@ app.post("/api/playlists", wrap(async (req, res) => {
     res.json(playlist);
 }));
 
-// Library search for the playlist page's "add from library" box.
+// Library search (title, channel, hashtags) for the playlist page's "add from library" box.
 // Videos already in the playlist (and ones in Trash) are left out.
 const SEARCH_LIMIT = 50;
 app.get("/api/videos/search", wrap(async (req, res) => {
     const q = String(req.query.q || "").trim();
     if (!q) return res.json({ videos: [], more: false });
+    const params = [Number(req.query.playlist) || 0, SEARCH_LIMIT + 1];
+    const where = videoMatch(q, params);
     const { rows } = await pool.query(
-        `SELECT v.youtube_id, v.title
+        `SELECT v.youtube_id, v.title, v.channel_name
          FROM videos v
          WHERE v.deleted_at IS NULL
-           AND (v.title ILIKE '%' || $1 || '%' OR v.youtube_id = $3)
+           AND ${where}
            AND NOT EXISTS (SELECT 1 FROM playlist_videos pv
-                           WHERE pv.playlist_id = $2 AND pv.youtube_id = v.youtube_id)
-         ORDER BY v.title
-         LIMIT $4`,
-        [q.replace(/[\\%_]/g, "\\$&"), Number(req.query.playlist) || 0, q, SEARCH_LIMIT + 1]
+                           WHERE pv.playlist_id = $1 AND pv.youtube_id = v.youtube_id)
+         ORDER BY v.channel_name NULLS LAST, v.title
+         LIMIT $2`,
+        params
     );
     res.json({ videos: rows.slice(0, SEARCH_LIMIT), more: rows.length > SEARCH_LIMIT });
 }));
@@ -290,6 +352,7 @@ app.post("/playlists/:pid/add", wrap(async (req, res) => {
 
     const { videos, skipped } = parseOneTab(req.body.links || "");
     const { added: newToLibrary, blocked, accepted } = await importVideos(videos);
+    if (newToLibrary) startMetadataWorker();
 
     const { rowCount: addedToPlaylist } = await pool.query(
         `INSERT INTO playlist_videos (playlist_id, youtube_id)
@@ -351,7 +414,7 @@ app.post("/playlists/:pid/delete", wrap(async (req, res) => {
 app.get("/sort", wrap(async (req, res) => {
     const mode = req.query.mode === "all" ? "all" : "unsorted";
     const { rows: queue } = await pool.query(
-        `SELECT v.youtube_id, v.title
+        `SELECT v.youtube_id, v.title, v.channel_name
          FROM videos v
          WHERE v.deleted_at IS NULL
            ${mode === "unsorted" ? "AND NOT EXISTS (SELECT 1 FROM playlist_videos pv WHERE pv.youtube_id = v.youtube_id)" : ""}
@@ -362,11 +425,39 @@ app.get("/sort", wrap(async (req, res) => {
     res.render("sort", { mode, queue, playlists });
 }));
 
+// ---- Background tasks ----
+
+app.get("/tasks", wrap(async (req, res) => {
+    res.render("tasks", { status: await metadataStatus({ detailed: true }) });
+}));
+
+app.get("/api/tasks", wrap(async (req, res) => {
+    res.json({ metadata: await metadataStatus({ detailed: true }) });
+}));
+
+app.post("/api/tasks/metadata/pause", wrap(async (req, res) => {
+    pauseMetadataWorker();
+    res.json({ metadata: await metadataStatus({ detailed: true }) });
+}));
+
+app.post("/api/tasks/metadata/resume", wrap(async (req, res) => {
+    resumeMetadataWorker();
+    res.json({ metadata: await metadataStatus({ detailed: true }) });
+}));
+
+// Fetch one video's channel and hashtags again (e.g. one that came back with no data).
+app.post("/api/tasks/metadata/:id/fetch", wrap(async (req, res) => {
+    const meta = await fetchNow(req.params.id, 10000, "manual");
+    if (!meta) return res.status(502).json({ error: "YouTube didn't answer in time. It'll be retried in the background." });
+    res.json({ channel_name: meta.channel_name || null, hashtags: meta.hashtags || [] });
+}));
+
 // ---- Library management ----
 
 app.get("/admin", wrap(async (req, res) => {
     const { rows } = await pool.query(`${VIDEO_WITH_HISTORY} ORDER BY v.added_at DESC, v.title`);
     res.render("admin", {
+        metadata: await metadataStatus(),
         videos: rows.filter(v => !v.deleted_at),
         trash: rows.filter(v => v.deleted_at).sort((a, b) => b.deleted_at - a.deleted_at),
         removed: (await pool.query(
@@ -392,6 +483,7 @@ app.post("/admin/trash/empty", wrap(async (req, res) => {
 app.post("/admin/import", wrap(async (req, res) => {
     const { videos, skipped } = parseOneTab(req.body.links || "");
     const { added, existing, blocked } = await importVideos(videos);
+    if (added) startMetadataWorker();
     const msg = `Added ${added}, already present ${existing}, skipped ${skipped.length} non-YouTube line(s).`;
     redirectWith(res, "/admin", msg, blockedWarning(blocked));
 }));
@@ -399,7 +491,8 @@ app.post("/admin/import", wrap(async (req, res) => {
 app.post("/admin/add", wrap(async (req, res) => {
     const id = extractYoutubeId(req.body.url || "");
     if (!id) return res.redirect(`/admin?msg=${encodeURIComponent("Not a YouTube video URL.")}`);
-    const { blocked } = await importVideos([{ youtube_id: id, title: (req.body.title || "").trim() || id }]);
+    const { added, blocked } = await importVideos([{ youtube_id: id, title: (req.body.title || "").trim() || id }]);
+    if (added) startMetadataWorker();
     redirectWith(res, "/admin", null, blockedWarning(blocked));
 }));
 
@@ -441,6 +534,7 @@ app.use((err, req, res, next) => {
 initSchema()
     .then(() => {
         app.listen(PORT, () => console.log(`Listening on http://localhost:${PORT}`));
+        startMetadataWorker();
     })
     .catch(err => {
         console.error("Could not initialise database:", err.message);

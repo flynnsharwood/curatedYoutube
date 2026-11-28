@@ -35,6 +35,13 @@
 
 <section>
     <h2><%= videos.length %> videos</h2>
+    <% if (metadata.pending) { %>
+        <p class="meta">
+            Fetching channel names and hashtags from YouTube: <%= metadata.pending %> to go
+            (<%= { running: "running", waiting: "waiting to retry", paused: "paused", idle: "idle" }[metadata.state] %>).
+            <a href="/tasks">See progress</a>
+        </p>
+    <% } %>
     <table>
         <thead>
             <tr><th></th><th>Title</th><th>On</th><th>Weight</th><th>Watched</th><th></th></tr>
@@ -45,7 +52,10 @@
                 <td><img src="https://i.ytimg.com/vi/<%= v.youtube_id %>/default.jpg" alt="" loading="lazy"></td>
                 <td colspan="3">
                     <form method="post" action="/admin/<%= v.youtube_id %>/update" class="row-form">
-                        <input name="title" value="<%= v.title %>">
+                        <span class="row-title">
+                            <input name="title" value="<%= v.title %>">
+                            <% if (v.channel_name) { %><small><a href="/?channel=<%= encodeURIComponent(v.channel_name) %>"><%= v.channel_name %></a></small><% } %>
+                        </span>
                         <input type="checkbox" name="enabled" <%= v.enabled ? 'checked' : '' %>>
                         <input name="weight" type="number" step="0.1" min="0" value="<%= v.recommendation_weight %>">
                         <button type="submit">Save</button>

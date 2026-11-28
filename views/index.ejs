@@ -13,9 +13,27 @@
     <%- include("partials/nav") %>
 </header>
 
+<% const searching = !!(q || channel); %>
+<form class="search-bar" action="/" method="get" role="search">
+    <input type="search" name="q" id="explore-search" value="<%= q %>" autocomplete="off"
+           placeholder="Search titles, channels or #hashtags  ( / )" aria-label="Search your library">
+    <button type="submit">Search</button>
+</form>
+
+<% if (searching) { %>
+    <p class="search-summary meta">
+        <% if (channel) { %>Videos from <strong><%= channel %></strong><% } else { %>Results for “<%= q %>”<% } %>:
+        <%= more ? `first ${videos.length}` : videos.length %> video<%= videos.length === 1 ? "" : "s" %><%= more ? " (refine the search to see the rest)" : "" %>.
+        Includes videos hidden from recommendations.
+        <a href="/">Back to recommendations</a>
+    </p>
+<% } %>
+
 <% if (videos.length === 0) { %>
     <p class="empty">
-        <% if (total === 0) { %>
+        <% if (searching) { %>
+            Nothing in your library matches. Channel names and hashtags may still be loading for some videos.
+        <% } else if (total === 0) { %>
             Your library is empty. <a href="/admin">Import some videos</a>.
         <% } else { %>
             Everything has been watched recently. Check back later, or raise some weights in the <a href="/admin">library</a>.
@@ -35,8 +53,11 @@
             </div>
             <span class="title"><%= video.title %></span>
         </a>
-        <% if (video.watch_count > 0) { %>
-            <span class="meta">watched <%= video.watch_count %>×</span>
+        <% if (video.channel_name || video.watch_count > 0) { %>
+            <span class="meta card-meta">
+                <% if (video.channel_name) { %><a class="channel" href="/?channel=<%= encodeURIComponent(video.channel_name) %>"><%= video.channel_name %></a><% } %>
+                <% if (video.watch_count > 0) { %><span>watched <%= video.watch_count %>×</span><% } %>
+            </span>
         <% } %>
         <button type="button" class="remove" title="Remove from library" aria-label="Remove <%= video.title %>">✕</button>
         <div class="removed-overlay" hidden>
