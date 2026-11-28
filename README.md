@@ -8,7 +8,7 @@ a front page of my own: it imports saved links, sorts them into playlists, and s
 fresh, weighted-random mix from *only* that library. There's no recommendation algorithm
 and no autoplay into the unknown.
 
-> **A toy project.** It's a single-user app I run on my own machine, built to scratch an
+> It's a single-user app I run on my own machine, built to scratch an
 > itch and to practise building a complete, polished product without a framework. It has
 > no authentication and isn't meant to be exposed to the internet.
 
