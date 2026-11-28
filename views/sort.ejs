@@ -37,7 +37,7 @@
         <h2 id="sort-title"></h2>
         <p class="meta">
             <a id="sort-open" href="#">Open video page</a>
-            · Hotkeys keep working after you click the player. Press F for fullscreen; use the player's buttons to pause.
+            · Hotkeys keep working after you click the player: Space play/pause, ←/→ seek, Shift+&lt;/&gt; speed, F fullscreen.
         </p>
     </div>
 
@@ -53,6 +53,7 @@
         <div class="sort-actions">
             <button type="button" id="sort-prev">← Back (A)</button>
             <button type="button" id="sort-skip">Skip (S) →</button>
+            <button type="button" id="sort-shuffle">Shuffle (R)</button>
             <button type="button" id="sort-undo" disabled>Undo (Z)</button>
             <button type="button" id="sort-remove" class="danger">Remove (X)</button>
         </div>
@@ -67,8 +68,12 @@
                 <dt><kbd>Enter</kbd></dt><dd>Save to the chosen playlist and go to the next video</dd>
                 <dt><kbd>Shift</kbd>+<kbd>Enter</kbd></dt><dd>Same, but stay on this video (to add more playlists)</dd>
                 <dt><kbd>Esc</kbd></dt><dd>Cancel the search</dd>
-                <dt><kbd>S</kbd> <kbd>Space</kbd></dt><dd>Skip</dd>
+                <dt><kbd>S</kbd></dt><dd>Skip</dd>
                 <dt><kbd>A</kbd></dt><dd>Previous video</dd>
+                <dt><kbd>R</kbd></dt><dd>Shuffle the remaining videos</dd>
+                <dt><kbd>Space</kbd></dt><dd>Play / pause</dd>
+                <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Seek 5 seconds back / forward</dd>
+                <dt><kbd>Shift</kbd>+<kbd>&lt;</kbd> <kbd>&gt;</kbd></dt><dd>Slower / faster playback</dd>
                 <dt><kbd>F</kbd></dt><dd>Fullscreen on/off</dd>
                 <dt><kbd>X</kbd></dt><dd>Remove the video from your library (to Trash)</dd>
                 <dt><kbd>Z</kbd></dt><dd>Undo the last action</dd>
@@ -79,5 +84,6 @@
 
 <script id="sort-data" type="application/json"><%- JSON.stringify({ queue, playlists }).replace(/</g, "\\u003c") %></script>
 <script src="/js/sort.js"></script>
+<script src="https://www.youtube.com/iframe_api" async></script>
 </body>
 </html>

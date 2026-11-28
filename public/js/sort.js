@@ -15,6 +15,9 @@ const progress = $("sort-progress");
 const undoBtn = $("sort-undo");
 
 let index = 0;
+let yt = null;              // YT.Player, once the IFrame API has loaded
+let ytReady = false;
+let speed = 1;              // kept across videos, like YouTube
 let membership = new Set(); // playlist ids the current video is in
 let loadSeq = 0;
 let active = 0;             // highlighted option while searching
@@ -133,18 +136,13 @@ function showVideo() {
     main.hidden = !video;
     progress.textContent = queue.length ? `${Math.min(index + 1, queue.length)} of ${queue.length}` : "";
     if (!video) {
-        player.replaceChildren();
+        if (ytReady) yt.stopVideo(); // keep the player element; Undo may bring a video back
         return;
     }
 
     titleEl.textContent = video.title;
     openLink.href = `/watch/${encodeURIComponent(video.youtube_id)}`;
-    player.replaceChildren(el("iframe", {
-        src: `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.youtube_id)}?rel=0&modestbranding=1`,
-        title: video.title,
-        allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen",
-        allowFullscreen: true
-    }));
+    loadPlayer(video);
     $("sort-prev").disabled = index === 0;
 
     membership = new Set();
@@ -159,6 +157,59 @@ function showVideo() {
 
     const next = queue[index + 1];
     if (next) new Image().src = `https://i.ytimg.com/vi/${next.youtube_id}/hqdefault.jpg`;
+}
+
+// ---- Player (YouTube IFrame API, so the hotkeys can control playback) ----
+
+function loadPlayer(video) {
+    if (ytReady) return yt.cueVideoById(video.youtube_id);
+    if (yt || !window.YT?.Player) return; // created on API load / ready with the current video
+    player.replaceChildren(el("div"));
+    yt = new YT.Player(player.firstChild, {
+        host: "https://www.youtube-nocookie.com",
+        videoId: video.youtube_id,
+        playerVars: { rel: 0, modestbranding: 1 },
+        events: {
+            onReady: () => {
+                ytReady = true;
+                const v = current();
+                if (v && v.youtube_id !== video.youtube_id) yt.cueVideoById(v.youtube_id);
+            },
+            onStateChange: e => {
+                // A newly cued video starts at 1×; apply the chosen speed once it plays.
+                if (e.data === YT.PlayerState.PLAYING && yt.getPlaybackRate() !== speed) yt.setPlaybackRate(speed);
+            }
+        }
+    });
+}
+
+window.onYouTubeIframeAPIReady = () => {
+    const video = current();
+    if (video) loadPlayer(video);
+};
+
+function togglePlay() {
+    if (!ytReady) return;
+    const state = yt.getPlayerState();
+    if (state === YT.PlayerState.PLAYING || state === YT.PlayerState.BUFFERING) yt.pauseVideo();
+    else yt.playVideo();
+}
+
+function seekBy(seconds) {
+    if (!ytReady) return;
+    const duration = yt.getDuration() || Infinity;
+    yt.seekTo(Math.max(0, Math.min(yt.getCurrentTime() + seconds, duration)), true);
+}
+
+function changeSpeed(step) {
+    if (!ytReady) return;
+    const rates = yt.getAvailablePlaybackRates();
+    if (!rates.length) return;
+    let i = rates.indexOf(yt.getPlaybackRate());
+    if (i === -1) i = rates.indexOf(1);
+    speed = rates[Math.max(0, Math.min(i + step, rates.length - 1))];
+    yt.setPlaybackRate(speed);
+    say(`Speed ${speed}×`);
 }
 
 function go(to) {
@@ -248,6 +299,26 @@ async function createAndSave(name, advance) {
     }
 }
 
+// Shuffle the videos after the current one (earlier ones keep their order, so Back
+// and Undo still land where they should).
+function shuffle() {
+    const start = index + 1;
+    if (queue.length - start < 2) return say("Nothing left to shuffle.");
+    const before = queue.slice(start);
+    const rest = before.slice();
+    for (let i = rest.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [rest[i], rest[j]] = [rest[j], rest[i]];
+    }
+    queue.splice(start, rest.length, ...rest);
+    pushUndo("Shuffle", async () => {
+        queue.splice(start, queue.length - start, ...before);
+        go(start - 1);
+    });
+    say(`Shuffled the ${rest.length} remaining videos.`);
+    new Image().src = `https://i.ytimg.com/vi/${rest[0].youtube_id}/hqdefault.jpg`;
+}
+
 function skip() {
     if (current()) go(index + 1);
 }
@@ -289,6 +360,7 @@ async function undo() {
 
 $("sort-prev").addEventListener("click", () => go(index - 1));
 $("sort-skip").addEventListener("click", skip);
+$("sort-shuffle").addEventListener("click", shuffle);
 $("sort-remove").addEventListener("click", removeVideo);
 undoBtn.addEventListener("click", undo);
 
@@ -334,11 +406,26 @@ document.addEventListener("keydown", e => {
     if (e.key === "/") { // may need Shift on some keyboard layouts
         e.preventDefault(); filter.focus(); filter.select(); return;
     }
+    // Playback keys, as on YouTube's video page.
+    switch (e.key) {
+        case " ":
+            e.preventDefault(); return togglePlay();
+        case ">":
+            e.preventDefault(); return changeSpeed(1);
+        case "<":
+            e.preventDefault(); return changeSpeed(-1);
+    }
     if (e.shiftKey) return;
 
     switch (e.key.toLowerCase()) {
-        case "s": case " ":
+        case "arrowleft":
+            e.preventDefault(); return seekBy(-5);
+        case "arrowright":
+            e.preventDefault(); return seekBy(5);
+        case "s":
             e.preventDefault(); return skip();
+        case "r":
+            e.preventDefault(); return shuffle();
         case "a":
             e.preventDefault(); return go(index - 1);
         case "n":
@@ -364,7 +451,7 @@ window.addEventListener("blur", () => {
     }, 0);
 });
 
-// Don't leave clicked buttons focused: Space (skip) would also "press" them again.
+// Don't leave clicked buttons focused: Space (play/pause) would also "press" them again.
 main.addEventListener("click", e => e.target.closest("button")?.blur());
 
 if (queue.length === 0) {

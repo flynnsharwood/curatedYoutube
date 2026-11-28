@@ -2,7 +2,7 @@ require("dotenv").config({ quiet: true });
 
 const express = require("express");
 const { pool, initSchema, importVideos, removeVideo, restoreVideo, deleteVideosForever, blockedWarning } = require("./lib/db");
-const { parseOneTab, extractYoutubeId } = require("./lib/onetab");
+const { parseOneTab, extractYoutubeId, cleanTitle } = require("./lib/onetab");
 const { recommend } = require("./lib/recommend");
 
 const app = express();
@@ -106,6 +106,39 @@ app.post("/api/videos/:id/remove", wrap(async (req, res) => {
 app.post("/api/videos/:id/restore", wrap(async (req, res) => {
     const ok = await restoreVideo(req.params.id);
     res.status(ok ? 200 : 404).json({ ok });
+}));
+
+// ---- Used by the browser userscript (public/curated-youtube.user.js) ----
+
+// Where a video stands: "library", "removed" (Trash or block list) or "absent".
+async function videoStatus(id) {
+    const { rows: [video] } = await pool.query(
+        `SELECT title, deleted_at FROM videos WHERE youtube_id = $1`, [id]);
+    if (video && !video.deleted_at) return { status: "library", title: video.title };
+    const { rows: [removed] } = await pool.query(
+        `SELECT title FROM removed_videos WHERE youtube_id = $1`, [id]);
+    if (removed || video) return { status: "removed", title: (removed || video).title };
+    return { status: "absent" };
+}
+
+app.get("/api/videos/:id/status", wrap(async (req, res) => {
+    res.json(await videoStatus(req.params.id));
+}));
+
+// Body: { url | youtube_id, title?, force? }. force re-allows a video removed earlier.
+// Only JSON is accepted: a cross-site page can't send that without a CORS preflight,
+// which this server never answers, so other websites can't add videos behind your back.
+app.post("/api/videos", wrap(async (req, res) => {
+    if (!req.is("application/json")) return res.status(415).json({ error: "Send JSON." });
+    const id = extractYoutubeId(String(req.body.url || "")) ||
+        (/^[A-Za-z0-9_-]{11}$/.test(req.body.youtube_id || "") ? req.body.youtube_id : null);
+    if (!id) return res.status(400).json({ error: "Not a YouTube video." });
+
+    if (req.body.force) await restoreVideo(id);
+    const title = cleanTitle(String(req.body.title || "")) || id;
+    const { added, blocked } = await importVideos([{ youtube_id: id, title }]);
+    if (blocked.length) return res.status(409).json({ error: "You removed this video before.", status: "removed" });
+    res.status(added ? 201 : 200).json({ ...(await videoStatus(id)), added: added > 0 });
 }));
 
 // Body: { vote: "up" | "down" } or { weight: number }

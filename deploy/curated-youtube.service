@@ -1,0 +1,15 @@
+[Unit]
+Description=Curated YouTube
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=kaja
+WorkingDirectory=/home/kaja/Projects/curatedYoutube
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
