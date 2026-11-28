@@ -298,7 +298,9 @@ kbd {
 /* ---- Playlists page: hide toggle ---- */
 .playlists-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
 .playlists-toolbar form.inline { flex: 1 1 320px; }
-#unhide-all[hidden] { display: none; }
+.bulk-hide { display: flex; gap: 8px; }
+#unhide-all[hidden], #hide-all[hidden] { display: none; }
+#bulk-status { margin: 8px 0 0; }
 .playlist-card .hidden-badge { display: none; }
 .playlist-card.is-hidden .hidden-badge { display: inline; }
 .playlist-card.is-hidden img, .playlist-card.is-hidden .placeholder { opacity: 0.5; }

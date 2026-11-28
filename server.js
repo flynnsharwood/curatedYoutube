@@ -388,10 +388,28 @@ app.post("/api/playlists/:pid/exclude", wrap(async (req, res) => {
     res.json(rows[0]);
 }));
 
+// Both return the ids that changed, so the page can undo exactly those.
 app.post("/api/playlists/unhide-all", wrap(async (req, res) => {
     const { rows } = await pool.query(
         `UPDATE playlists SET exclude_from_recommendations = FALSE
          WHERE exclude_from_recommendations RETURNING id`);
+    res.json({ ids: rows.map(r => r.id) });
+}));
+
+app.post("/api/playlists/hide-all", wrap(async (req, res) => {
+    const { rows } = await pool.query(
+        `UPDATE playlists SET exclude_from_recommendations = TRUE
+         WHERE NOT exclude_from_recommendations RETURNING id`);
+    res.json({ ids: rows.map(r => r.id) });
+}));
+
+// Undo for the two above. Body: { ids: [playlist id, ...], exclude: true|false }
+app.post("/api/playlists/set-hidden", wrap(async (req, res) => {
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.filter(Number.isInteger).slice(0, 10000) : [];
+    const { rows } = await pool.query(
+        `UPDATE playlists SET exclude_from_recommendations = $2
+         WHERE id = ANY($1::int[]) RETURNING id`,
+        [ids, req.body.exclude === true]);
     res.json({ ids: rows.map(r => r.id) });
 }));
 

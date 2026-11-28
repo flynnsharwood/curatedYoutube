@@ -19,10 +19,20 @@
         <button type="submit">Create</button>
     </form>
     <% const hiddenCount = playlists.filter(p => p.exclude_from_recommendations).length; %>
-    <button type="button" id="unhide-all" <%= hiddenCount ? "" : "hidden" %>>
-        Unhide all (<span id="hidden-count"><%= hiddenCount %></span>)
-    </button>
+    <% const shownCount = playlists.length - hiddenCount; %>
+    <span class="bulk-hide">
+        <button type="button" id="hide-all" <%= shownCount ? "" : "hidden" %>
+                title="Hide every playlist's videos from recommendations">
+            Hide all (<span id="shown-count"><%= shownCount %></span>)
+        </button>
+        <button type="button" id="unhide-all" <%= hiddenCount ? "" : "hidden" %>>
+            Unhide all (<span id="hidden-count"><%= hiddenCount %></span>)
+        </button>
+    </span>
 </div>
+<p id="bulk-status" class="meta search-status" hidden>
+    <span></span> <button type="button" class="link-button">Undo</button>
+</p>
 
 <% if (playlists.length === 0) { %>
     <p class="empty">No playlists yet. Create one here, or save a video to one from its page.</p>
