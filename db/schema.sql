@@ -40,3 +40,20 @@ CREATE TABLE IF NOT EXISTS playlist_videos (
 
 -- Videos in an excluded playlist never appear on the recommendations page.
 ALTER TABLE playlists ADD COLUMN IF NOT EXISTS exclude_from_recommendations BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Videos you removed. Survives permanent deletion so re-imports can be refused.
+-- A video leaves this list only when restored or explicitly allowed again.
+CREATE TABLE IF NOT EXISTS removed_videos (
+    youtube_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    removed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    -- times it was blocked from being added again
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    last_attempt_at TIMESTAMPTZ
+);
+
+-- Everything currently in Trash counts as removed.
+INSERT INTO removed_videos (youtube_id, title, removed_at)
+SELECT youtube_id, title, deleted_at FROM videos WHERE deleted_at IS NOT NULL
+ON CONFLICT (youtube_id) DO NOTHING;

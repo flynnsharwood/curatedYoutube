@@ -61,3 +61,34 @@ document.addEventListener("keydown", e => {
         if (card) undo(card);
     }
 });
+
+// ---- Playlist hashtags on thumbnails ----
+
+// Tags sit inside the card's link, so handle clicks ourselves to open the playlist instead.
+grid?.addEventListener("click", e => {
+    const tag = e.target.closest(".tag[data-pid]");
+    if (!tag) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.location.href = `/playlists/${tag.dataset.pid}`;
+}, true);
+
+// Keep tags in sync when playlists change from the right-click menu.
+grid?.addEventListener("playlist-membership", e => {
+    const { playlistId, added, name } = e.detail;
+    const bar = e.target.closest(".card")?.querySelector(".tag-bar");
+    if (!bar) return;
+    const existing = bar.querySelector(`.tag[data-pid="${playlistId}"]`);
+    if (added && !existing) {
+        const tag = document.createElement("span");
+        tag.className = "tag";
+        tag.dataset.pid = playlistId;
+        tag.title = "Open playlist";
+        tag.textContent = `#${name}`;
+        const after = [...bar.children].find(t => t.textContent.slice(1).localeCompare(name) > 0);
+        bar.insertBefore(tag, after || null);
+    } else if (!added && existing) {
+        existing.remove();
+    }
+    bar.hidden = bar.children.length === 0;
+});

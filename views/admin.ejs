@@ -14,6 +14,7 @@
 </header>
 
 <% if (message) { %><p class="notice"><%= message %></p><% } %>
+<% if (warning) { %><p class="notice warning" role="alert"><%= warning %></p><% } %>
 
 <section>
     <h2>Import from OneTab</h2>
@@ -62,10 +63,18 @@
     </table>
 </section>
 
+<% const flagged = removed.filter(r => r.attempt_count > 0); %>
+<% if (flagged.length) { %>
+    <p class="notice warning">
+        ⚠ You've tried to re-add <%= flagged.length %> video<%= flagged.length === 1 ? "" : "s" %> you removed.
+        <a href="#removed">See Removed videos</a>.
+    </p>
+<% } %>
+
 <section id="trash">
     <h2>Trash (<%= trash.length %>)</h2>
     <% if (trash.length === 0) { %>
-        <p class="meta">Videos you remove from the recommendations page end up here.</p>
+        <p class="meta">Videos you remove from the Explore page end up here.</p>
     <% } else { %>
         <form method="post" action="/admin/trash/empty"
               onsubmit="return confirm('Permanently delete <%= trash.length %> video(s), including their watch history and playlist entries?')">
@@ -76,7 +85,9 @@
             <% trash.forEach(v => { %>
                 <tr>
                     <td><img src="https://i.ytimg.com/vi/<%= v.youtube_id %>/default.jpg" alt="" loading="lazy"></td>
-                    <td><a href="/watch/<%= v.youtube_id %>"><%= v.title %></a><br><small>removed <%= new Date(v.deleted_at).toLocaleString() %></small></td>
+<% const r = removed.find(r => r.youtube_id === v.youtube_id); %>
+                    <td><a href="/watch/<%= v.youtube_id %>"><%= v.title %></a><br><small>removed <%= new Date(v.deleted_at).toLocaleString() %></small>
+                        <% if (r && r.attempt_count > 0) { %><br><span class="badge warn">re-add blocked <%= r.attempt_count %>×</span><% } %></td>
                     <td>
                         <form method="post" action="/admin/<%= v.youtube_id %>/restore">
                             <button type="submit">Restore</button>
@@ -91,6 +102,42 @@
             <% }) %>
             </tbody>
         </table>
+    <% } %>
+</section>
+
+<section id="removed">
+    <h2>Removed videos (<%= removed.length %>)</h2>
+    <p class="meta">
+        Every video you've removed, including ones deleted forever. Importing any of these again is refused with a warning.
+        “Allow again” takes it off this list (and restores it if it's still in Trash).
+    </p>
+    <% if (removed.length) { %>
+    <table>
+        <thead><tr><th></th><th>Title</th><th>Removed</th><th>Re-add attempts</th><th></th></tr></thead>
+        <tbody>
+        <% removed.forEach(r => { %>
+            <tr class="<%= r.attempt_count > 0 ? 'flagged' : '' %>">
+                <td><img src="https://i.ytimg.com/vi/<%= r.youtube_id %>/default.jpg" alt="" loading="lazy"></td>
+                <td>
+                    <a href="https://www.youtube.com/watch?v=<%= r.youtube_id %>" target="_blank" rel="noopener"><%= r.title %></a>
+                    <br><small><%= r.in_trash ? "in Trash" : "deleted forever" %></small>
+                </td>
+                <td><small><%= new Date(r.removed_at).toLocaleDateString() %></small></td>
+                <td>
+                    <% if (r.attempt_count > 0) { %>
+                        <span class="badge warn">⚠ <%= r.attempt_count %>×</span>
+                        <br><small>last <%= new Date(r.last_attempt_at).toLocaleString() %></small>
+                    <% } else { %><small>—</small><% } %>
+                </td>
+                <td>
+                    <form method="post" action="/admin/removed/<%= r.youtube_id %>/allow">
+                        <button type="submit">Allow again</button>
+                    </form>
+                </td>
+            </tr>
+        <% }) %>
+        </tbody>
+    </table>
     <% } %>
 </section>
 

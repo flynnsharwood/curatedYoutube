@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sort videos</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header>
+    <h1>Sort</h1>
+    <%- include("partials/nav") %>
+</header>
+
+<div class="sort-modes">
+    <a href="/sort" class="<%= mode === 'unsorted' ? 'active' : '' %>">Not in any playlist</a>
+    <a href="/sort?mode=all" class="<%= mode === 'all' ? 'active' : '' %>">All videos</a>
+    <span class="meta" id="sort-progress"></span>
+</div>
+
+<div id="sort-empty" class="empty" hidden>
+    <% if (mode === "unsorted") { %>
+        Every video is in a playlist. 🎉 <a href="/sort?mode=all">Go through all videos</a> instead?
+    <% } else { %>
+        Your library is empty. <a href="/admin">Import some videos</a>.
+    <% } %>
+</div>
+
+<div id="sort-done" class="empty" hidden>
+    You've reached the end. <a href="/sort?mode=<%= mode %>">Start over</a> to see skipped videos again.
+</div>
+
+<div class="sort-layout" id="sort-main" hidden>
+    <div class="sort-video">
+        <div class="player" id="sort-player"></div>
+        <h2 id="sort-title"></h2>
+        <p class="meta">
+            <a id="sort-open" href="#">Open video page</a>
+            · Hotkeys keep working after you click the player. Press F for fullscreen; use the player's buttons to pause.
+        </p>
+    </div>
+
+    <aside class="panel sort-panel">
+        <h3>Save to playlist</h3>
+        <ol id="sort-playlists" class="sort-playlists"></ol>
+
+        <form id="sort-new" class="sort-new">
+            <input id="sort-filter" placeholder="Search or create playlist…  ( / )" autocomplete="off" maxlength="100">
+        </form>
+        <p class="meta" id="sort-filter-hint" hidden></p>
+
+        <div class="sort-actions">
+            <button type="button" id="sort-prev">← Back (A)</button>
+            <button type="button" id="sort-skip">Skip (S) →</button>
+            <button type="button" id="sort-undo" disabled>Undo (Z)</button>
+            <button type="button" id="sort-remove" class="danger">Remove (X)</button>
+        </div>
+
+        <p class="meta" id="sort-status" aria-live="polite"></p>
+
+        <details class="sort-help" open>
+            <summary>Hotkeys</summary>
+            <dl>
+                <dt><kbd>/</kbd> <kbd>N</kbd></dt><dd>Search playlists. Type to find one, or a new name to create it</dd>
+                <dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>While searching: choose a match (or “Create”)</dd>
+                <dt><kbd>Enter</kbd></dt><dd>Save to the chosen playlist and go to the next video</dd>
+                <dt><kbd>Shift</kbd>+<kbd>Enter</kbd></dt><dd>Same, but stay on this video (to add more playlists)</dd>
+                <dt><kbd>Esc</kbd></dt><dd>Cancel the search</dd>
+                <dt><kbd>S</kbd> <kbd>Space</kbd></dt><dd>Skip</dd>
+                <dt><kbd>A</kbd></dt><dd>Previous video</dd>
+                <dt><kbd>F</kbd></dt><dd>Fullscreen on/off</dd>
+                <dt><kbd>X</kbd></dt><dd>Remove the video from your library (to Trash)</dd>
+                <dt><kbd>Z</kbd></dt><dd>Undo the last action</dd>
+            </dl>
+        </details>
+    </aside>
+</div>
+
+<script id="sort-data" type="application/json"><%- JSON.stringify({ queue, playlists }).replace(/</g, "\\u003c") %></script>
+<script src="/js/sort.js"></script>
+</body>
+</html>

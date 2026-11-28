@@ -3,13 +3,13 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Curated YouTube</title>
+    <title>Explore</title>
     <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body data-ctx-close-on-pick>
 
 <header>
-    <h1>Recommendations</h1>
+    <h1>Explore</h1>
     <%- include("partials/nav") %>
 </header>
 
@@ -27,7 +27,12 @@
 <% videos.forEach(video => { %>
     <div class="card" data-id="<%= video.youtube_id %>">
         <a href="/watch/<%= video.youtube_id %>">
-            <img src="https://i.ytimg.com/vi/<%= video.youtube_id %>/mqdefault.jpg" alt="" loading="lazy">
+            <div class="thumb">
+                <img src="https://i.ytimg.com/vi/<%= video.youtube_id %>/mqdefault.jpg" alt="" loading="lazy">
+                <div class="tag-bar" <%= video.playlists.length ? "" : "hidden" %>>
+                    <% video.playlists.forEach(p => { %><span class="tag" data-pid="<%= p.id %>" title="Open playlist">#<%= p.name %></span><% }) %>
+                </div>
+            </div>
             <span class="title"><%= video.title %></span>
         </a>
         <% if (video.watch_count > 0) { %>
@@ -42,6 +47,7 @@
 <% }) %>
 </main>
 
+<script src="/js/context-menu.js"></script>
 <script src="/js/home.js"></script>
 </body>
 </html>

@@ -13,18 +13,24 @@
     <%- include("partials/nav") %>
 </header>
 
-<form method="post" action="/playlists" class="inline">
-    <input name="name" placeholder="New playlist name" required maxlength="100">
-    <button type="submit">Create</button>
-</form>
+<div class="playlists-toolbar">
+    <form method="post" action="/playlists" class="inline">
+        <input name="name" placeholder="New playlist name" required maxlength="100">
+        <button type="submit">Create</button>
+    </form>
+    <% const hiddenCount = playlists.filter(p => p.exclude_from_recommendations).length; %>
+    <button type="button" id="unhide-all" <%= hiddenCount ? "" : "hidden" %>>
+        Unhide all (<span id="hidden-count"><%= hiddenCount %></span>)
+    </button>
+</div>
 
 <% if (playlists.length === 0) { %>
     <p class="empty">No playlists yet. Create one here, or save a video to one from its page.</p>
 <% } %>
 
-<main class="grid">
+<main class="grid" id="playlist-grid">
 <% playlists.forEach(p => { %>
-    <div class="card">
+    <div class="card playlist-card <%= p.exclude_from_recommendations ? 'is-hidden' : '' %>" data-pid="<%= p.id %>">
         <a href="/playlists/<%= p.id %>">
             <% if (p.cover) { %>
                 <img src="https://i.ytimg.com/vi/<%= p.cover %>/mqdefault.jpg" alt="" loading="lazy">
@@ -35,11 +41,16 @@
         </a>
         <span class="meta">
             <%= p.count %> video<%= p.count === 1 ? "" : "s" %>
-            <% if (p.exclude_from_recommendations) { %> · <span class="badge">hidden from recommendations</span><% } %>
+            <span class="hidden-badge"> · <span class="badge">hidden from recommendations</span></span>
         </span>
+        <button type="button" class="hide-toggle"
+                title="<%= p.exclude_from_recommendations ? 'Show in recommendations again' : 'Hide from recommendations' %>">
+            <%= p.exclude_from_recommendations ? "Unhide" : "Hide" %>
+        </button>
     </div>
 <% }) %>
 </main>
 
+<script src="/js/playlists.js"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 require("dotenv").config({ quiet: true });
 
 const express = require("express");
-const { pool, initSchema, importVideos } = require("./lib/db");
+const { pool, initSchema, importVideos, removeVideo, restoreVideo, deleteVideosForever, blockedWarning } = require("./lib/db");
 const { parseOneTab, extractYoutubeId } = require("./lib/onetab");
 const { recommend } = require("./lib/recommend");
 
@@ -15,6 +15,15 @@ app.use(express.json());
 app.use((req, res, next) => { req.body ??= {}; next(); }); // Express 5 leaves body undefined when empty
 app.use(express.static("public"));
 
+// Redirect with an optional info message and an optional warning.
+function redirectWith(res, url, msg, warn) {
+    const q = new URLSearchParams();
+    if (msg) q.set("msg", msg);
+    if (warn) q.set("warn", warn);
+    const qs = q.toString();
+    res.redirect(qs ? `${url}?${qs}` : url);
+}
+
 // Wraps async handlers so rejected promises reach the error handler.
 const wrap = fn => (req, res, next) => fn(req, res, next).catch(next);
 
@@ -25,7 +34,16 @@ const VIDEO_WITH_HISTORY = `
 `;
 
 app.get("/", wrap(async (req, res) => {
-    const { rows } = await pool.query(`${VIDEO_WITH_HISTORY} WHERE v.enabled = true AND v.deleted_at IS NULL
+    const { rows } = await pool.query(`
+        SELECT v.*, COALESCE(h.watch_count, 0) AS watch_count, h.last_watched,
+               COALESCE((
+                   SELECT json_agg(json_build_object('id', p.id, 'name', p.name) ORDER BY p.name)
+                   FROM playlist_videos pv JOIN playlists p ON p.id = pv.playlist_id
+                   WHERE pv.youtube_id = v.youtube_id
+               ), '[]') AS playlists
+        FROM videos v
+        LEFT JOIN watch_history h USING (youtube_id)
+        WHERE v.enabled = true AND v.deleted_at IS NULL
         AND NOT EXISTS (
             SELECT 1 FROM playlist_videos pv
             JOIN playlists p ON p.id = pv.playlist_id
@@ -51,19 +69,29 @@ app.get("/watch/:id", wrap(async (req, res) => {
         [video.youtube_id]
     );
 
-    const { rows: playlists } = await pool.query(
-        `SELECT p.id, p.name, p.exclude_from_recommendations,
-                EXISTS (SELECT 1 FROM playlist_videos pv
-                        WHERE pv.playlist_id = p.id AND pv.youtube_id = $1) AS has_video
-         FROM playlists p
-         ORDER BY p.name`,
-        [video.youtube_id]
-    );
+    const playlists = await playlistsFor(video.youtube_id);
 
     res.render("watch", { video, playlists });
 }));
 
 // ---- JSON API used by the homepage and video page ----
+
+// Every playlist, flagged with whether it contains the given video.
+async function playlistsFor(youtubeId) {
+    const { rows } = await pool.query(
+        `SELECT p.id, p.name, p.exclude_from_recommendations,
+                EXISTS (SELECT 1 FROM playlist_videos pv
+                        WHERE pv.playlist_id = p.id AND pv.youtube_id = $1) AS has_video
+         FROM playlists p
+         ORDER BY p.name`,
+        [youtubeId]
+    );
+    return rows;
+}
+
+app.get("/api/videos/:id/playlists", wrap(async (req, res) => {
+    res.json(await playlistsFor(req.params.id));
+}));
 
 async function videoExists(id) {
     const { rowCount } = await pool.query(`SELECT 1 FROM videos WHERE youtube_id = $1`, [id]);
@@ -71,15 +99,13 @@ async function videoExists(id) {
 }
 
 app.post("/api/videos/:id/remove", wrap(async (req, res) => {
-    const { rowCount } = await pool.query(
-        `UPDATE videos SET deleted_at = NOW() WHERE youtube_id = $1`, [req.params.id]);
-    res.status(rowCount ? 200 : 404).json({ ok: rowCount > 0 });
+    const ok = await removeVideo(req.params.id);
+    res.status(ok ? 200 : 404).json({ ok });
 }));
 
 app.post("/api/videos/:id/restore", wrap(async (req, res) => {
-    const { rowCount } = await pool.query(
-        `UPDATE videos SET deleted_at = NULL WHERE youtube_id = $1`, [req.params.id]);
-    res.status(rowCount ? 200 : 404).json({ ok: rowCount > 0 });
+    const ok = await restoreVideo(req.params.id);
+    res.status(ok ? 200 : 404).json({ ok });
 }));
 
 // Body: { vote: "up" | "down" } or { weight: number }
@@ -128,21 +154,46 @@ app.post("/api/playlists", wrap(async (req, res) => {
 }));
 
 // Library search for the playlist page's "add from library" box.
+// Videos already in the playlist (and ones in Trash) are left out.
+const SEARCH_LIMIT = 50;
 app.get("/api/videos/search", wrap(async (req, res) => {
     const q = String(req.query.q || "").trim();
-    if (!q) return res.json([]);
+    if (!q) return res.json({ videos: [], more: false });
     const { rows } = await pool.query(
-        `SELECT v.youtube_id, v.title,
-                EXISTS (SELECT 1 FROM playlist_videos pv
-                        WHERE pv.playlist_id = $2 AND pv.youtube_id = v.youtube_id) AS in_playlist
+        `SELECT v.youtube_id, v.title
          FROM videos v
          WHERE v.deleted_at IS NULL
-           AND (v.title ILIKE '%' || $1 || '%' OR v.youtube_id = $1)
+           AND (v.title ILIKE '%' || $1 || '%' OR v.youtube_id = $3)
+           AND NOT EXISTS (SELECT 1 FROM playlist_videos pv
+                           WHERE pv.playlist_id = $2 AND pv.youtube_id = v.youtube_id)
          ORDER BY v.title
-         LIMIT 20`,
-        [q.replace(/[\\%_]/g, "\\$&"), Number(req.query.playlist) || 0]
+         LIMIT $4`,
+        [q.replace(/[\\%_]/g, "\\$&"), Number(req.query.playlist) || 0, q, SEARCH_LIMIT + 1]
     );
-    res.json(rows);
+    res.json({ videos: rows.slice(0, SEARCH_LIMIT), more: rows.length > SEARCH_LIMIT });
+}));
+
+// Bulk add/remove for the playlist page. Body: { ids: [youtube_id, ...] }
+function idList(body) {
+    return Array.isArray(body.ids) ? body.ids.filter(x => typeof x === "string").slice(0, 1000) : [];
+}
+
+app.post("/api/playlists/:pid/videos/add", wrap(async (req, res) => {
+    const { rowCount } = await pool.query(
+        `INSERT INTO playlist_videos (playlist_id, youtube_id)
+         SELECT $1, youtube_id FROM videos WHERE youtube_id = ANY($2)
+         ON CONFLICT DO NOTHING`,
+        [req.params.pid, idList(req.body)]
+    );
+    res.json({ added: rowCount });
+}));
+
+app.post("/api/playlists/:pid/videos/remove", wrap(async (req, res) => {
+    const { rowCount } = await pool.query(
+        `DELETE FROM playlist_videos WHERE playlist_id = $1 AND youtube_id = ANY($2)`,
+        [req.params.pid, idList(req.body)]
+    );
+    res.json({ removed: rowCount });
 }));
 
 app.put("/api/playlists/:pid/videos/:id", wrap(async (req, res) => {
@@ -194,35 +245,32 @@ app.get("/playlists/:pid", wrap(async (req, res) => {
          ORDER BY pv.added_at`,
         [playlist.id]
     );
-    res.render("playlist", { playlist, videos, message: req.query.msg || null });
+    res.render("playlist", { playlist, videos, message: req.query.msg || null, warning: req.query.warn || null });
 }));
 
 // Paste one or more links (OneTab "url | title" lines or bare URLs).
-// New videos are added to the library; videos in Trash are restored.
+// New videos are added to the library too. Videos you removed before are refused.
 app.post("/playlists/:pid/add", wrap(async (req, res) => {
     const pid = req.params.pid;
     const { rows: [playlist] } = await pool.query(`SELECT id FROM playlists WHERE id = $1`, [pid]);
     if (!playlist) return res.status(404).send("Playlist not found.");
 
     const { videos, skipped } = parseOneTab(req.body.links || "");
-    const { added: newToLibrary } = await importVideos(videos);
-    const ids = videos.map(v => v.youtube_id);
+    const { added: newToLibrary, blocked, accepted } = await importVideos(videos);
 
-    const { rowCount: restored } = await pool.query(
-        `UPDATE videos SET deleted_at = NULL WHERE youtube_id = ANY($1) AND deleted_at IS NOT NULL`, [ids]);
     const { rowCount: addedToPlaylist } = await pool.query(
         `INSERT INTO playlist_videos (playlist_id, youtube_id)
-         SELECT $1, UNNEST($2::text[])
+         SELECT $1, youtube_id FROM videos
+         WHERE youtube_id = ANY($2::text[]) AND deleted_at IS NULL
          ON CONFLICT DO NOTHING`,
-        [pid, ids]
+        [pid, accepted]
     );
 
     const parts = [`Added ${addedToPlaylist} to this playlist`];
-    if (ids.length > addedToPlaylist) parts.push(`${ids.length - addedToPlaylist} already here`);
+    if (accepted.length > addedToPlaylist) parts.push(`${accepted.length - addedToPlaylist} already here`);
     if (newToLibrary) parts.push(`${newToLibrary} new to your library`);
-    if (restored) parts.push(`${restored} restored from Trash`);
     if (skipped.length) parts.push(`${skipped.length} non-YouTube line(s) skipped`);
-    res.redirect(`/playlists/${pid}?msg=${encodeURIComponent(parts.join(", ") + ".")}`);
+    redirectWith(res, `/playlists/${pid}`, parts.join(", ") + ".", blockedWarning(blocked));
 }));
 
 app.post("/playlists/:pid/exclude", wrap(async (req, res) => {
@@ -231,6 +279,24 @@ app.post("/playlists/:pid/exclude", wrap(async (req, res) => {
         [req.params.pid, req.body.exclude === "on"]
     );
     res.redirect(`/playlists/${req.params.pid}`);
+}));
+
+// JSON toggles for the playlists page. Body: { exclude: true|false }
+app.post("/api/playlists/:pid/exclude", wrap(async (req, res) => {
+    const { rows } = await pool.query(
+        `UPDATE playlists SET exclude_from_recommendations = $2 WHERE id = $1
+         RETURNING exclude_from_recommendations AS exclude`,
+        [req.params.pid, req.body.exclude === true]
+    );
+    if (!rows[0]) return res.status(404).json({ error: "not found" });
+    res.json(rows[0]);
+}));
+
+app.post("/api/playlists/unhide-all", wrap(async (req, res) => {
+    const { rows } = await pool.query(
+        `UPDATE playlists SET exclude_from_recommendations = FALSE
+         WHERE exclude_from_recommendations RETURNING id`);
+    res.json({ ids: rows.map(r => r.id) });
 }));
 
 app.post("/playlists/:pid/rename", wrap(async (req, res) => {
@@ -247,6 +313,22 @@ app.post("/playlists/:pid/delete", wrap(async (req, res) => {
     res.redirect("/playlists");
 }));
 
+// ---- Sort: step through videos and file them into playlists ----
+
+app.get("/sort", wrap(async (req, res) => {
+    const mode = req.query.mode === "all" ? "all" : "unsorted";
+    const { rows: queue } = await pool.query(
+        `SELECT v.youtube_id, v.title
+         FROM videos v
+         WHERE v.deleted_at IS NULL
+           ${mode === "unsorted" ? "AND NOT EXISTS (SELECT 1 FROM playlist_videos pv WHERE pv.youtube_id = v.youtube_id)" : ""}
+         ORDER BY v.added_at DESC, v.title`
+    );
+    const { rows: playlists } = await pool.query(
+        `SELECT id, name, exclude_from_recommendations FROM playlists ORDER BY name`);
+    res.render("sort", { mode, queue, playlists });
+}));
+
 // ---- Library management ----
 
 app.get("/admin", wrap(async (req, res) => {
@@ -254,32 +336,38 @@ app.get("/admin", wrap(async (req, res) => {
     res.render("admin", {
         videos: rows.filter(v => !v.deleted_at),
         trash: rows.filter(v => v.deleted_at).sort((a, b) => b.deleted_at - a.deleted_at),
-        message: req.query.msg || null
+        removed: (await pool.query(
+            `SELECT r.*, (v.youtube_id IS NOT NULL) AS in_trash
+             FROM removed_videos r LEFT JOIN videos v USING (youtube_id)
+             ORDER BY r.last_attempt_at DESC NULLS LAST, r.removed_at DESC`
+        )).rows,
+        message: req.query.msg || null,
+        warning: req.query.warn || null
     });
 }));
 
 app.post("/admin/:id/restore", wrap(async (req, res) => {
-    await pool.query(`UPDATE videos SET deleted_at = NULL WHERE youtube_id = $1`, [req.params.id]);
+    await restoreVideo(req.params.id);
     res.redirect("/admin#trash");
 }));
 
 app.post("/admin/trash/empty", wrap(async (req, res) => {
-    await pool.query(`DELETE FROM videos WHERE deleted_at IS NOT NULL`);
+    await deleteVideosForever(`deleted_at IS NOT NULL`, []);
     res.redirect("/admin#trash");
 }));
 
 app.post("/admin/import", wrap(async (req, res) => {
     const { videos, skipped } = parseOneTab(req.body.links || "");
-    const { added, existing } = await importVideos(videos);
+    const { added, existing, blocked } = await importVideos(videos);
     const msg = `Added ${added}, already present ${existing}, skipped ${skipped.length} non-YouTube line(s).`;
-    res.redirect(`/admin?msg=${encodeURIComponent(msg)}`);
+    redirectWith(res, "/admin", msg, blockedWarning(blocked));
 }));
 
 app.post("/admin/add", wrap(async (req, res) => {
     const id = extractYoutubeId(req.body.url || "");
     if (!id) return res.redirect(`/admin?msg=${encodeURIComponent("Not a YouTube video URL.")}`);
-    await importVideos([{ youtube_id: id, title: (req.body.title || "").trim() || id }]);
-    res.redirect("/admin");
+    const { blocked } = await importVideos([{ youtube_id: id, title: (req.body.title || "").trim() || id }]);
+    redirectWith(res, "/admin", null, blockedWarning(blocked));
 }));
 
 app.post("/admin/:id/update", wrap(async (req, res) => {
@@ -296,8 +384,15 @@ app.post("/admin/:id/update", wrap(async (req, res) => {
 }));
 
 app.post("/admin/:id/delete", wrap(async (req, res) => {
-    await pool.query(`DELETE FROM videos WHERE youtube_id = $1`, [req.params.id]);
+    await deleteVideosForever(`youtube_id = $1`, [req.params.id]);
     res.redirect("/admin");
+}));
+
+// Take a video off the removed list so it can be imported again.
+// If it's still in Trash, it's restored too.
+app.post("/admin/removed/:id/allow", wrap(async (req, res) => {
+    await restoreVideo(req.params.id);
+    res.redirect("/admin#removed");
 }));
 
 app.use((err, req, res, next) => {

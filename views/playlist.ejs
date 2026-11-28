@@ -14,6 +14,7 @@
 </header>
 
 <% if (message) { %><p class="notice"><%= message %></p><% } %>
+<% if (warning) { %><p class="notice warning" role="alert"><%= warning %></p><% } %>
 
 <div class="inline">
     <form method="post" action="/playlists/<%= playlist.id %>/rename" class="inline">
@@ -38,6 +39,12 @@
     <% } %>
 </form>
 
+<div class="yt-export">
+    <button type="button" id="open-youtube" <%= videos.length === 0 ? "disabled" : "" %>
+            title="Opens these videos as an unsaved playlist on youtube.com">▶ Play on YouTube</button>
+    <span id="yt-parts" class="meta" hidden></span>
+</div>
+
 <details class="panel add-videos" <%= videos.length === 0 ? "open" : "" %>>
     <summary>Add videos</summary>
 
@@ -53,6 +60,13 @@
         <div>
             <h3>From your library</h3>
             <input type="search" id="lib-search" placeholder="Search by title…" autocomplete="off">
+            <div id="lib-toolbar" class="search-toolbar" hidden>
+                <label><input type="checkbox" id="lib-select-all"> Select all</label>
+                <button type="button" id="lib-add-selected" disabled>Add selected</button>
+            </div>
+            <p id="lib-status" class="meta search-status" hidden>
+                <span></span> <button type="button" class="link-button">Undo</button>
+            </p>
             <ul id="lib-results" class="search-results"></ul>
         </div>
     </div>
@@ -74,6 +88,7 @@
 <% }) %>
 </main>
 
+<script src="/js/context-menu.js"></script>
 <script src="/js/playlist.js"></script>
 </body>
 </html>
